@@ -3,6 +3,13 @@
     "api/index.js": {
       "includeFiles": "server/fonts/**",
       "maxDuration": 300
+    },
+    "api/heartbeat.js": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   },
   "rewrites": [
@@ -15,10 +22,10 @@
       "destination": "/index.html"
     }
   ],
-  "crons": [
-    {
-      "path": "/api/heartbeat",
-      "schedule": "0 12 */3 * *"
+  "schedules": {
+    "heartbeat": {
+      "schedule": "0 12 */3 * *",
+      "function": "api/heartbeat"
     }
-  ]
+  }
 }
