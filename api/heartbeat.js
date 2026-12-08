@@ -1,4 +1,4 @@
-// Keep-alive: a private Vercel Schedule runs this every 3 days so the free Supabase project never pauses (see vercel.json).
+// Keep-alive: a private Vercel Schedule runs this every 2 days so the free Supabase project never pauses (see vercel.json).
 // No public URL; only Vercel's scheduler can invoke it, so no CRON_SECRET needed.
 import { handleSchedule } from '@vercel/schedules';
 import { createClient } from '@supabase/supabase-js';

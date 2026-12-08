@@ -24,7 +24,7 @@
   ],
   "schedules": {
     "heartbeat": {
-      "schedule": "0 12 */3 * *",
+      "schedule": "0 12 */2 * *",
       "function": "api/heartbeat"
     }
   }
