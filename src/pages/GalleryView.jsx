@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
@@ -7,6 +7,33 @@ import 'react-photo-album/styles.css';
 import Lightbox from "yet-another-react-lightbox";
 import "yet-another-react-lightbox/styles.css";
 import { FullPageSpinner, Spinner, Wordmark } from '../components/Brand';
+
+// Phones/tablets: hand photos to the share sheet so they can go straight to Photos ("Save Image" on iOS).
+// Desktop keeps plain downloads + zip; desktop browsers support share too, hence the touch check.
+const canSaveToPhotos =
+  typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches && typeof navigator.canShare === 'function';
+const MAX_SHARE_FILES = 50; // ponytail: past this the zip is safer on phone memory
+
+const fileName = (title, index, url) =>
+  `${(title || 'photo').replace(/[^a-z0-9]/gi, '_').toLowerCase()}_${String(index + 1).padStart(3, '0')}.${url.split('.').pop().split('?')[0] || 'jpg'}`;
+
+const fetchFile = async (url, name) => {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+  const blob = await response.blob();
+  return new File([blob], name, { type: blob.type || 'image/jpeg' });
+};
+
+// Opens the share sheet; false means "couldn't, fall back to a download". Cancelling counts as handled.
+const shareFiles = async (files) => {
+  if (!navigator.canShare({ files })) return false;
+  try {
+    await navigator.share({ files });
+  } catch (err) {
+    if (err.name !== 'AbortError') return false;
+  }
+  return true;
+};
 
 const GalleryView = () => {
   const { galleryId } = useParams();
@@ -19,6 +46,8 @@ const GalleryView = () => {
   const [lightboxIndex, setLightboxIndex] = useState(-1);
   const [isSingleDownloading, setIsSingleDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
+  const [readyToSave, setReadyToSave] = useState(null); // mobile "Download all": fetched files awaiting a tap
+  const currentFile = useRef(null); // mobile: the open photo, fetched ahead so share() runs inside the tap
 
   useEffect(() => {
     const fetchData = async () => {
@@ -73,17 +102,27 @@ const GalleryView = () => {
     fetchData();
   }, [galleryId]);
 
+  // iOS only allows share() right after a tap, so fetch the open photo before the tap happens
+  const openUrl = photos[lightboxIndex]?.download_url;
+  useEffect(() => {
+    if (!canSaveToPhotos || gallery?.is_preview || !openUrl) return;
+    let cancelled = false;
+    fetchFile(openUrl, fileName(gallery?.title, lightboxIndex, openUrl))
+      .then(file => { if (!cancelled) currentFile.current = { url: openUrl, file }; })
+      .catch(() => {}); // the tap falls back to a normal download
+    return () => { cancelled = true; };
+  }, [openUrl, lightboxIndex, gallery?.title, gallery?.is_preview]);
+
   const handleDownloadSingle = async () => {
     const photo = photos[lightboxIndex];
     if (!photo) return;
+    const url = photo.download_url;
+    const name = fileName(gallery?.title, lightboxIndex, url);
+    const ready = currentFile.current?.url === url ? currentFile.current.file : null;
+    if (canSaveToPhotos && ready && await shareFiles([ready])) return;
     setIsSingleDownloading(true);
     try {
-      const url = photo.download_url;
-      const response = await fetch(url);
-      const blob = await response.blob();
-      const safeTitle = (gallery?.title || 'photo').replace(/[^a-z0-9]/gi, '_').toLowerCase();
-      const ext = url.split('.').pop().split('?')[0] || 'jpg';
-      saveAs(blob, `${safeTitle}_${String(lightboxIndex + 1).padStart(3, '0')}.${ext}`);
+      saveAs(ready || await fetchFile(url, name), name);
     } catch (err) {
       console.error('Single image download failed:', err);
     } finally {
@@ -93,34 +132,38 @@ const GalleryView = () => {
 
   const handleDownloadAll = async () => {
     if (images.length === 0) return;
+    // Second tap on mobile: files are fetched, share() now runs inside this tap
+    if (readyToSave) {
+      const files = readyToSave;
+      setReadyToSave(null);
+      if (!(await shareFiles(files))) {
+        setDownloadError('Your phone couldn’t open the save sheet. Try saving photos one at a time.');
+      }
+      return;
+    }
     setIsDownloading(true);
     setDownloadError('');
 
     try {
-      const zip = new JSZip();
-
-      // Fetch all image blobs concurrently
-      const fetchPromises = images.map(async (image, index) => {
+      // Fetch all images concurrently; a failed one is skipped, as before
+      const files = (await Promise.all(images.map(async (image, index) => {
         const url = image.download_url;
         try {
-          const response = await fetch(url);
-          if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-          const blob = await response.blob();
-
-          // Generate a clean filename: GalleryTitle_001.jpg
-          const safeTitle = (gallery?.title || 'Gallery').replace(/[^a-z0-9]/gi, '_').toLowerCase();
-          const extension = url.split('.').pop().split('?')[0] || 'jpg';
-          const filename = `${safeTitle}_${String(index + 1).padStart(3, '0')}.${extension}`;
-
-          zip.file(filename, blob);
+          return await fetchFile(url, fileName(gallery?.title || 'Gallery', index, url));
         } catch (err) {
           console.error(`Failed to fetch image ${url}`, err);
+          return null;
         }
-      });
+      }))).filter(Boolean);
 
-      await Promise.all(fetchPromises);
+      // Mobile: a second tap opens the share sheet ("Save N Images" → Photos) instead of a zip Photos can't open
+      if (canSaveToPhotos && files.length > 0 && files.length <= MAX_SHARE_FILES && navigator.canShare({ files })) {
+        setReadyToSave(files);
+        return;
+      }
 
-      // Generate the zip file
+      const zip = new JSZip();
+      files.forEach(file => zip.file(file.name, file));
       const content = await zip.generateAsync({ type: 'blob' });
 
       // Trigger download
@@ -179,7 +222,7 @@ const GalleryView = () => {
                   <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                   </svg>
-                  Download all
+                  {readyToSave ? `Save ${readyToSave.length} ${readyToSave.length === 1 ? 'photo' : 'photos'} to Photos` : 'Download all'}
                 </>
               )}
             </button>
@@ -206,6 +249,7 @@ const GalleryView = () => {
               open={lightboxIndex >= 0}
               index={lightboxIndex}
               close={() => setLightboxIndex(-1)}
+              on={{ view: ({ index }) => setLightboxIndex(index) }}
               toolbar={{
                 buttons: gallery?.is_preview ? ['close'] : [
                   <button
