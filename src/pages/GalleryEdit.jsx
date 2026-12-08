@@ -20,6 +20,7 @@ const GalleryEdit = () => {
   const [linkCopied, setLinkCopied] = useState(false);
   // 0..1 while saving; the server streams progress when the save needs watermark work
   const [saveProgress, setSaveProgress] = useState(0);
+  const [isSavingOrder, setIsSavingOrder] = useState(false);
 
   useEffect(() => {
     fetchGalleryData();
@@ -72,6 +73,26 @@ const GalleryEdit = () => {
       setError(err.message);
     } finally {
       setIsSavingSettings(false);
+    }
+  };
+
+  // Saves right away (only this field), so unsaved title/name edits are left alone
+  const handleToggleOrder = async () => {
+    setIsSavingOrder(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/galleries/${galleryId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ oldest_first: !saved?.oldest_first })
+      });
+      const data = await readSaveResponse(res, () => {});
+      setGallery(g => ({ ...g, oldest_first: data.oldest_first }));
+      setSaved(s => ({ ...s, oldest_first: data.oldest_first }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setIsSavingOrder(false);
     }
   };
 
@@ -361,6 +382,18 @@ const GalleryEdit = () => {
                   Photos <span className="text-lg text-ink-muted">({images.length})</span>
                 </h2>
                 <div className="flex items-center gap-3">
+                  {images.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={handleToggleOrder}
+                      disabled={isSavingOrder}
+                      title="Reverse the photo order (clients see the same order)"
+                      className="btn btn-secondary px-4 py-2"
+                    >
+                      {isSavingOrder ? <Spinner className="h-4 w-4" /> : <span aria-hidden="true">⇅</span>}
+                      {saved?.oldest_first ? 'Oldest first' : 'Newest first'}
+                    </button>
+                  )}
                   {selectedImageIds.size > 0 && (
                     <button onClick={handleBulkDelete} className="btn btn-danger px-4 py-2">
                       Delete selected ({selectedImageIds.size})
@@ -403,7 +436,7 @@ const GalleryEdit = () => {
                 </div>
               ) : (
                 <div className="columns-2 gap-3 space-y-3 sm:columns-3 lg:columns-4">
-                  {images.map(image => {
+                  {(saved?.oldest_first ? [...images].reverse() : images).map(image => {
                     const selected = selectedImageIds.has(image.id);
                     return (
                       <div

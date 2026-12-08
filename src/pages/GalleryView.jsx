@@ -90,8 +90,10 @@ const GalleryView = () => {
           });
         }));
 
-        setImages(imagesData || []);
-        setPhotos(processedPhotos);
+        // The API lists newest first; the photographer can flip it per gallery
+        const inOrder = (list) => (galleryData.oldest_first ? [...list].reverse() : list);
+        setImages(inOrder(imagesData || []));
+        setPhotos(inOrder(processedPhotos));
       } catch (err) {
         console.error('Error fetching gallery:', err);
         setError(err.message);

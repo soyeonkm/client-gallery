@@ -172,7 +172,7 @@ app.get('/api/galleries/:id', async (req, res) => {
   const supabase = getSupabaseClient(req);
   const { data, error } = await supabase
     .from('galleries')
-    .select('id, title, photographer_name, created_at, owner_id, is_preview')
+    .select('id, title, photographer_name, created_at, owner_id, is_preview, oldest_first')
     .eq('id', req.params.id)
     .single();
 
@@ -198,16 +198,19 @@ app.post('/api/galleries', requireAuth, async (req, res) => {
 
 // Update gallery settings
 app.put('/api/galleries/:id', requireAuth, async (req, res) => {
-  const { title, photographer_name, is_preview } = req.body;
+  const { title, photographer_name, is_preview, oldest_first } = req.body;
   if (is_preview !== undefined && typeof is_preview !== 'boolean') {
     return res.status(400).json({ error: 'is_preview must be true or false.' });
+  }
+  if (oldest_first !== undefined && typeof oldest_first !== 'boolean') {
+    return res.status(400).json({ error: 'oldest_first must be true or false.' });
   }
   const supabase = getSupabaseClient(req);
 
   // Verify ownership first
   const { data: gallery, error: fetchError } = await supabase
     .from('galleries')
-    .select('owner_id, title, photographer_name, is_preview')
+    .select('owner_id, title, photographer_name, is_preview, oldest_first')
     .eq('id', req.params.id)
     .single();
 
@@ -220,6 +223,7 @@ app.put('/api/galleries/:id', requireAuth, async (req, res) => {
     title: title ?? gallery.title,
     photographer_name: photographer_name ?? gallery.photographer_name,
     is_preview: is_preview ?? gallery.is_preview,
+    oldest_first: oldest_first ?? gallery.oldest_first,
   };
   const nameError = photographerNameError(next.photographer_name);
   if (nameError) return res.status(400).json({ error: nameError });
