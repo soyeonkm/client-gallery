@@ -5,13 +5,12 @@ dotenv.config({ path: '.env.local' });
 import cookieParser from 'cookie-parser';
 import { createClient } from '@supabase/supabase-js';
 import { fileTypeFromBuffer } from 'file-type';
-import sharp from 'sharp';
 import { v4 as uuidv4 } from 'uuid';
 import s3Client from './r2Config.js';
 import { PutObjectCommand, GetObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { photographerNameError } from './gallery.js';
-import { publicUrl, r2KeyFromUrl, createWatermarkedCopy, ensureWatermarks, watermarkAction } from './watermark.js';
+import { publicUrl, r2KeyFromUrl, makePreview, createWatermarkedCopy, ensureWatermarks, watermarkAction } from './watermark.js';
 
 const app = express();
 const port = 3000;
@@ -398,13 +397,7 @@ app.post('/api/galleries/:id/images', requireAuth, async (req, res) => {
       return rejectUpload(400, 'File is not a valid JPEG, PNG or WebP image.');
     }
 
-    // Generate and upload preview using sharp, ensuring it's under 1MB
-    let previewBuffer = await sharp(buffer).rotate().toBuffer();
-    let quality = 100;
-    while (previewBuffer.length > 1024 * 1024 && quality >= 20) {
-      quality -= 10;
-      previewBuffer = await sharp(buffer).rotate().jpeg({ quality }).toBuffer();
-    }
+    const previewBuffer = await makePreview(buffer);
 
     const previewKey = key.replace('_original.', '_preview.');
     await s3Client.send(new PutObjectCommand({

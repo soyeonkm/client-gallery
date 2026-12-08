@@ -394,6 +394,17 @@ const GalleryEdit = () => {
                       {saved?.oldest_first ? 'Oldest first' : 'Newest first'}
                     </button>
                   )}
+                  {images.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedImageIds(
+                        selectedImageIds.size === images.length ? new Set() : new Set(images.map(img => img.id))
+                      )}
+                      className="btn btn-secondary px-4 py-2"
+                    >
+                      {selectedImageIds.size === images.length ? 'Deselect all' : 'Select all'}
+                    </button>
+                  )}
                   {selectedImageIds.size > 0 && (
                     <button onClick={handleBulkDelete} className="btn btn-danger px-4 py-2">
                       Delete selected ({selectedImageIds.size})

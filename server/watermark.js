@@ -17,6 +17,15 @@ export const WATERMARK_FONTS = {
 };
 
 const MAX_EDGE = 1200;
+export const PREVIEW_MAX_EDGE = 2048;
+
+// Clean preview shown in the gallery: JPEG, long edge at most PREVIEW_MAX_EDGE (smaller images keep their size)
+export const makePreview = (original) =>
+  sharp(original)
+    .rotate()
+    .resize({ width: PREVIEW_MAX_EDGE, height: PREVIEW_MAX_EDGE, fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 82 })
+    .toBuffer();
 const OPACITY = 0.6;
 const ANGLE = -30;
 
